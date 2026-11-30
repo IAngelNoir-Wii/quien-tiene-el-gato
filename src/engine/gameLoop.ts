@@ -22,6 +22,7 @@ export interface EstadoPartida {
   fase: FaseJuego;
   subEstado: SubEstado;
   turno: Lado;
+  yaCambioEnTurno: boolean;
   deduccionListos: Record<Lado, boolean>;
   ganador: Lado | null;
   historial: string[];
@@ -50,22 +51,13 @@ export function iniciarPartida1v1(cartonA?: Carton, cartonB?: Carton): EstadoPar
   const mazo = barajar(PREGUNTAS.map((p) => p.id));
 
   return {
-    A: {
-      carton: cA,
-      manoIds: mazo.slice(0, 15),
-      usadasIds: [],
-      pistas: [],
-    },
-    B: {
-      carton: cB,
-      manoIds: mazo.slice(15, 30),
-      usadasIds: [],
-      pistas: [],
-    },
+    A: { carton: cA, manoIds: mazo.slice(0, 15), usadasIds: [], pistas: [] },
+    B: { carton: cB, manoIds: mazo.slice(15, 30), usadasIds: [], pistas: [] },
     reservaIds: mazo.slice(30, 40),
     fase: 1,
     subEstado: 'TURNOS',
     turno: 'A',
+    yaCambioEnTurno: false,
     deduccionListos: { A: false, B: false },
     ganador: null,
     historial: [`Partida iniciada (Cartón A: ${cA.id} | Cartón B: ${cB.id}). Fase 1: 15 preguntas por lado.`],
@@ -84,6 +76,8 @@ function clonarEstado(s: EstadoPartida): EstadoPartida {
 }
 
 function avanzarDespuesDeTurno(s: EstadoPartida, ladoActual: Lado): void {
+  s.yaCambioEnTurno = false;
+
   if ((s.fase === 1 || s.fase === 2) && s.A.manoIds.length === 0 && s.B.manoIds.length === 0) {
     s.subEstado = s.fase === 1 ? 'DEDUCCION_1' : 'DEDUCCION_2';
     s.deduccionListos = { A: false, B: false };
@@ -91,11 +85,18 @@ function avanzarDespuesDeTurno(s: EstadoPartida, ladoActual: Lado): void {
     return;
   }
 
-  s.turno = ladoActual === 'A' ? 'B' : 'A';
+  const siguiente: Lado = ladoActual === 'A' ? 'B' : 'A';
+  // Si en Fase 1 o 2 el siguiente ya agotó sus cartas, continúa quien aún tiene preguntas
+  if (s.fase < 3 && s[siguiente].manoIds.length === 0 && s[ladoActual].manoIds.length > 0) {
+    s.turno = ladoActual;
+    return;
+  }
+
+  s.turno = siguiente;
 }
 
 function avanzarDesdeDeduccion(s: EstadoPartida): void {
-  if (!s.deduccionListos.A || !s.deduccionListos.B) return;
+  if (s.ganador || !s.deduccionListos.A || !s.deduccionListos.B) return;
 
   if (s.subEstado === 'DEDUCCION_1') {
     s.A.manoIds.push(...s.reservaIds.slice(0, 5));
@@ -104,11 +105,13 @@ function avanzarDesdeDeduccion(s: EstadoPartida): void {
     s.fase = 2;
     s.subEstado = 'TURNOS';
     s.turno = 'A';
+    s.yaCambioEnTurno = false;
     s.historial.push('--- Fase 2: Se reparten las 10 preguntas restantes (5 para cada uno) ---');
   } else if (s.subEstado === 'DEDUCCION_2') {
     s.fase = 3;
     s.subEstado = 'TURNOS';
     s.turno = 'A';
+    s.yaCambioEnTurno = false;
     s.historial.push('--- Fase 3: Intercambio libre de preguntas entre jugadores ---');
   }
 }
@@ -121,7 +124,6 @@ export function obtenerPreguntasIntercambiablesRival(state: EstadoPartida, lado:
     return rival.manoIds.map(obtenerPregunta);
   }
 
-  // En Fase 3 puede pedir cualquier pregunta que haya tenido el rival y él aún no haya preguntado
   return rival.usadasIds
     .filter((id) => !jugador.usadasIds.includes(id) && !jugador.manoIds.includes(id))
     .map(obtenerPregunta);
@@ -133,10 +135,7 @@ export function hacerPregunta(state: EstadoPartida, lado: Lado, preguntaId: numb
 
   const jugador = s[lado];
   const rival = s[lado === 'A' ? 'B' : 'A'];
-
-  if (!jugador.manoIds.includes(preguntaId)) {
-    throw new Error(`El jugador ${lado} no tiene la pregunta #${preguntaId} en su mano.`);
-  }
+  if (!jugador.manoIds.includes(preguntaId)) return s;
 
   const pregunta = obtenerPregunta(preguntaId);
   const respuesta = responderPregunta(rival.carton, pregunta);
@@ -150,6 +149,9 @@ export function hacerPregunta(state: EstadoPartida, lado: Lado, preguntaId: numb
   return s;
 }
 
+/**
+ * Intercambia una carta sin perder el derecho a preguntar en ese mismo turno (máximo 1 cambio por turno).
+ */
 export function intercambiarPregunta(
   state: EstadoPartida,
   lado: Lado,
@@ -157,7 +159,7 @@ export function intercambiarPregunta(
   pedirPreguntaId?: number
 ): EstadoPartida {
   const s = clonarEstado(state);
-  if (s.ganador || s.subEstado !== 'TURNOS' || s.turno !== lado) return s;
+  if (s.ganador || s.subEstado !== 'TURNOS' || s.turno !== lado || s.yaCambioEnTurno) return s;
 
   const jugador = s[lado];
   const rival = s[lado === 'A' ? 'B' : 'A'];
@@ -173,7 +175,8 @@ export function intercambiarPregunta(
     jugador.manoIds.push(elegidaId);
     rival.manoIds.push(darPreguntaId);
 
-    s.historial.push(`[Fase ${s.fase}] ${lado} intercambia pregunta #${darPreguntaId} por #${elegidaId} de ${lado === 'A' ? 'B' : 'A'}.`);
+    s.yaCambioEnTurno = true;
+    s.historial.push(`[Fase ${s.fase}] ${lado} cambió carta #${darPreguntaId} por #${elegidaId}.`);
   } else {
     const disponibles = obtenerPreguntasIntercambiablesRival(s, lado);
     if (disponibles.length === 0) return s;
@@ -182,10 +185,10 @@ export function intercambiarPregunta(
       : disponibles[0].id;
 
     jugador.manoIds.push(elegidaId);
-    s.historial.push(`[Fase 3] ${lado} solicita al rival la pregunta #${elegidaId} para su próximo turno.`);
+    s.yaCambioEnTurno = true;
+    s.historial.push(`[Fase 3] ${lado} pidió la pregunta #${elegidaId}.`);
   }
 
-  avanzarDespuesDeTurno(s, lado);
   return s;
 }
 
@@ -195,7 +198,6 @@ export function intentarAdivinar(state: EstadoPartida, lado: Lado, intento: Inte
 
   const rival = s[lado === 'A' ? 'B' : 'A'];
   const acerto = verificarSolucionGato(rival.carton, intento);
-
   const resumen = `Casa ${intento.posicion} | ${intento.color} | ${intento.pais} | ${intento.comida} | ${intento.bebida}`;
 
   if (acerto) {
@@ -208,7 +210,6 @@ export function intentarAdivinar(state: EstadoPartida, lado: Lado, intento: Inte
   s.historial.push(`${lado} intentó adivinar (${resumen}) y FALLÓ.`);
 
   if (s.subEstado === 'TURNOS') {
-    // Regla confirmada: en 1vs1 / 2vs2 solo pierde su turno, sin penalización extra
     avanzarDespuesDeTurno(s, lado);
   } else if (s.subEstado === 'DEDUCCION_1' || s.subEstado === 'DEDUCCION_2') {
     s.deduccionListos[lado] = true;
@@ -227,7 +228,6 @@ export function pasarTurnoODeduccion(state: EstadoPartida, lado: Lado): EstadoPa
     s.historial.push(`${lado} pasa en momento de deducción.`);
     avanzarDesdeDeduccion(s);
   } else if (s.subEstado === 'TURNOS' && s.turno === lado) {
-    s.historial.push(`${lado} pasa su turno (sin cartas disponibles en mano).`);
     avanzarDespuesDeTurno(s, lado);
   }
 
