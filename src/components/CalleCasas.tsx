@@ -1,67 +1,56 @@
 import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { Carton } from '../data/catalog';
-import {
-  COLOR_ESTILOS,
-  EMOJI_BEBIDA,
-  EMOJI_COMIDA,
-  EMOJI_MASCOTA,
-  EMOJI_PAIS,
-} from './visualCatalog';
+import { COLOR_ESTILOS, EMOJI_BEBIDA, EMOJI_COMIDA, EMOJI_MASCOTA, EMOJI_PAIS } from './visualCatalog';
 
 interface Props {
   carton: Carton;
   titulo?: string;
 }
 
-export function CalleCasas({ carton, titulo = 'Tu Cartón Secreto' }: Props) {
+export function CalleCasas({ carton, titulo = 'Tu cartón secreto' }: Props) {
   const [oculto, setOculto] = useState(false);
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <div>
-          <h3 className="font-bold text-slate-100">{titulo}</h3>
-          <p className="text-xs text-slate-400">Cartón {carton.id} — Solo tú/tu equipo lo ve</p>
+    <div className="rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <h3 className="truncate text-xs font-bold text-slate-100">{titulo}</h3>
+          <span className="text-[10px] text-slate-500">{carton.id}</span>
         </div>
         <button
           onClick={() => setOculto(!oculto)}
-          className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium hover:bg-slate-700"
+          className="flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium hover:bg-slate-700"
         >
-          {oculto ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+          {oculto ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
           {oculto ? 'Mostrar' : 'Ocultar'}
         </button>
       </div>
 
-      {oculto ? (
-        <div className="rounded-xl border border-dashed border-slate-700 py-6 text-center text-sm text-slate-400">
-          Cartón oculto para evitar miradas curiosas
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+      {!oculto && (
+        <div className="mt-2 grid grid-cols-5 gap-1.5">
           {carton.casas.map((casa) => {
             const st = COLOR_ESTILOS[casa.color];
             const esGato = casa.mascota === 'Gato';
             return (
               <div
                 key={casa.posicion}
-                className={`rounded-xl border-2 p-2.5 text-xs ${st.bg} ${st.border} ${
-                  esGato ? 'ring-2 ring-amber-400/70' : ''
-                }`}
+                title={`Casa ${casa.posicion}: ${casa.color} · ${casa.pais} · ${casa.comida} · ${casa.bebida} · ${casa.mascota}`}
+                className={`rounded-lg border-2 pb-1 text-center ${st.bg} ${st.border} ${esGato ? 'ring-2 ring-amber-400/70' : ''}`}
               >
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="font-bold text-white">Casa {casa.posicion}</span>
-                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${st.badge}`}>
-                    {casa.color}
+                {/* techo */}
+                <div
+                  className={`mx-auto h-2.5 w-4/5 ${st.badge}`}
+                  style={{ clipPath: 'polygon(50% 0, 100% 100%, 0 100%)' }}
+                />
+                <div className="text-[10px] font-bold leading-none text-white/80">{casa.posicion}</div>
+                <div className="mt-0.5 flex flex-wrap items-center justify-center gap-x-1 px-0.5 text-sm leading-tight">
+                  <span>{EMOJI_PAIS[casa.pais]}</span>
+                  <span>{EMOJI_COMIDA[casa.comida]}</span>
+                  <span>{EMOJI_BEBIDA[casa.bebida]}</span>
+                  <span className={esGato ? 'drop-shadow-[0_0_4px_rgba(251,191,36,0.9)]' : ''}>
+                    {EMOJI_MASCOTA[casa.mascota]}
                   </span>
-                </div>
-                <div className="space-y-1 text-slate-100">
-                  <div>{EMOJI_PAIS[casa.pais]} {casa.pais}</div>
-                  <div>{EMOJI_COMIDA[casa.comida]} {casa.comida}</div>
-                  <div>{EMOJI_BEBIDA[casa.bebida]} {casa.bebida}</div>
-                  <div className={esGato ? 'font-bold text-amber-300' : ''}>
-                    {EMOJI_MASCOTA[casa.mascota]} {casa.mascota}
-                  </div>
                 </div>
               </div>
             );

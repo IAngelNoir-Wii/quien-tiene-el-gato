@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeftRight, Bot, Eye, HelpCircle, Network, Sparkles, Table2 } from 'lucide-react';
+import { ArrowLeftRight, Bot, Eye, HelpCircle, Network, Table2 } from 'lucide-react';
 import { PREGUNTAS } from '../data/questions';
 import { DificultadIA, decidirTurnoIA } from '../engine/ai';
 import {
@@ -20,6 +20,7 @@ import {
 } from '../engine/gameLoop';
 import { registrarVictoriaIA } from '../firebase/rankings';
 import { CalleCasas } from './CalleCasas';
+import { BotonAdivinar, CarruselPreguntas } from './CarruselPreguntas';
 import { HojaNotas } from './HojaNotas';
 import { ModalAdivinar } from './ModalAdivinar';
 import { EnlaceMapa, NodoMapa, TableroNodos } from './TableroNodos';
@@ -120,15 +121,38 @@ export function PartidaIA({ uid, onSalir }: Props) {
   const sinCartasEnMano = state.A.manoIds.length === 0 && !(state.fase === 3 && disponiblesCambio.length > 0);
   const casaGatoRival = state.B.carton.casas.find((c) => c.mascota === 'Gato');
 
+  // Lo que muestra el carrusel: tu mano; si está vacía en Fase 3, las preguntas que puedes pedir a la IA
+  const manoA = state.A.manoIds.map((id) => PREGUNTAS.find((p) => p.id === id)!);
+  const preguntasCarrusel = manoA.length > 0 ? manoA : state.fase === 3 ? disponiblesCambio : [];
+
+  function abrirAdivinar() {
+    setIntentoInicial(null);
+    setModalAbierto(true);
+  }
+
+  function elegirPregunta(id: number) {
+    if (state.A.manoIds.length === 0 && state.fase === 3) {
+      setState((s) => intercambiarPregunta(s, 'A', -1, id));
+    } else if (modoCambio && state.fase < 3) {
+      setDarId(id);
+    } else {
+      setState((s) => hacerPregunta(s, 'A', id));
+    }
+  }
+
+  const listaPistas = tabPistas === 'mias' ? state.A.pistas : state.B.pistas;
+
   return (
     <div className="space-y-4">
+      {/* Cabecera */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/90 p-4">
         <div className="flex items-center gap-3">
           <Bot className="h-6 w-6 text-amber-400" />
           <div>
             <h2 className="font-bold text-white">Práctica 1 vs IA</h2>
             <p className="text-xs text-slate-400">
-              Fase {state.fase} · {state.subEstado === 'TURNOS' ? (state.turno === 'A' ? 'Tu turno' : 'IA pensando...') : state.subEstado}
+              Fase {state.fase} ·{' '}
+              {state.subEstado === 'TURNOS' ? (state.turno === 'A' ? 'Tu turno' : 'IA pensando...') : state.subEstado}
             </p>
           </div>
         </div>
@@ -156,6 +180,7 @@ export function PartidaIA({ uid, onSalir }: Props) {
         </div>
       </div>
 
+      {/* Última acción de la IA */}
       {ultimoEventoIA && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-2.5 text-xs">
           <div className="flex items-center gap-2 text-sky-200">
@@ -171,215 +196,139 @@ export function PartidaIA({ uid, onSalir }: Props) {
         </div>
       )}
 
+      {/* Aviso de deducción: solo "continuar"; adivinar está en el CTA de abajo */}
       {enDeduccion && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/50 bg-indigo-500/10 p-4">
           <div>
             <h4 className="font-bold text-indigo-200">Momento de Deducción (Fin de Fase {state.fase})</h4>
             <p className="text-xs text-slate-300">
-              Revisa tus pistas con íconos o el mapa de nodos antes de pasar a la siguiente fase.
+              Revisa tus pistas o el mapa de nodos. Puedes adivinar ahora o continuar a la siguiente fase.
             </p>
           </div>
-          <div className="flex gap-2">
-            <button
-              onClick={() => { setIntentoInicial(null); setModalAbierto(true); }}
-              className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950"
-            >
-              ¡Adivinar ahora!
-            </button>
-            <button
-              onClick={() => setState((s) => pasarTurnoODeduccion(s, 'A'))}
-              className="rounded-xl border border-slate-600 bg-slate-800 px-4 py-2 text-xs font-semibold"
-            >
-              Continuar a Fase {state.fase + 1}
-            </button>
-          </div>
+          <button
+            onClick={() => setState((s) => pasarTurnoODeduccion(s, 'A'))}
+            className="rounded-xl border border-slate-600 bg-slate-800 px-4 py-2 text-xs font-semibold hover:bg-slate-700"
+          >
+            Continuar a Fase {state.fase + 1}
+          </button>
         </div>
       )}
 
-      <CalleCasas carton={state.A.carton} titulo="Tu Cartón Secreto (La IA intenta adivinarlo)" />
+      {/* Cartón compacto */}
+      <CalleCasas carton={state.A.carton} titulo="Tu cartón secreto (la IA intenta adivinarlo)" />
+      {state.ganador && <CalleCasas carton={state.B.carton} titulo="Cartón de la IA (revelado)" />}
 
-      {state.ganador && (
-        <CalleCasas carton={state.B.carton} titulo="Cartón de la IA (Revelado)" />
-      )}
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4 lg:col-span-2">
-          {sinCartasEnMano ? (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="font-bold text-emerald-300">Todas tus preguntas de esta fase respondidas</h3>
-                  <p className="text-xs text-slate-400">Resumen visual de tus pistas por íconos</p>
-                </div>
-                <div className="flex gap-2">
-                  {esMiTurno && (
-                    <button
-                      onClick={() => setState((s) => pasarTurnoODeduccion(s, 'A'))}
-                      className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold hover:bg-slate-700"
-                    >
-                      Pasar turno
-                    </button>
-                  )}
-                  {(esMiTurno || enDeduccion) && (
-                    <button
-                      onClick={() => { setIntentoInicial(null); setModalAbierto(true); }}
-                      className="flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" /> Adivinar Gato
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {state.A.pistas.map((p, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-100"
-                  >
-                    {resumenVisualPregunta(p.pregunta, p.respuesta)}
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-bold text-white">
-                  Tus Preguntas ({state.A.manoIds.length}) · Reserva: {state.reservaIds.length}
-                </h3>
-                <div className="flex gap-2">
-                  {esMiTurno && !state.yaCambioEnTurno && disponiblesCambio.length > 0 && state.fase < 3 && (
-                    <button
-                      onClick={() => { setModoCambio(!modoCambio); setDarId(null); }}
-                      className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                        modoCambio ? 'bg-purple-600 text-white' : 'border border-slate-700 bg-slate-800 text-slate-200'
-                      }`}
-                    >
-                      <ArrowLeftRight className="h-3.5 w-3.5" />
-                      {modoCambio ? 'Cancelar cambio' : 'Cambiar pregunta'}
-                    </button>
-                  )}
-                  {(esMiTurno || enDeduccion) && (
-                    <button
-                      onClick={() => { setIntentoInicial(null); setModalAbierto(true); }}
-                      className="flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" /> Adivinar Gato
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {modoCambio && state.fase < 3 && (
-                <p className="rounded-lg bg-purple-500/15 p-2 text-xs text-purple-200">
-                  {darId === null
-                    ? '1) Selecciona una pregunta de tu mano para entregar a la IA (no pierdes el turno):'
-                    : '2) Confirma para cambiarla por una carta aleatoria de la IA:'}
-                  {darId !== null && (
-                    <button
-                      onClick={() => {
-                        const rand = disponiblesCambio[Math.floor(Math.random() * disponiblesCambio.length)];
-                        setState((s) => intercambiarPregunta(s, 'A', darId, rand.id));
-                        setModoCambio(false);
-                        setDarId(null);
-                      }}
-                      className="ml-2 rounded bg-purple-600 px-2 py-0.5 font-bold text-white"
-                    >
-                      Confirmar intercambio
-                    </button>
-                  )}
-                </p>
-              )}
-
-              {state.fase === 3 && state.A.manoIds.length === 0 && esMiTurno && (
-                <div className="space-y-2">
-                  <p className="text-xs text-amber-300">
-                    Fase 3: elige una pregunta que tuvo la IA para pedirla y hacerla en este turno:
-                  </p>
-                  <div className="grid max-h-56 gap-1.5 overflow-y-auto sm:grid-cols-2">
-                    {disponiblesCambio.map((q) => (
-                      <button
-                        key={q.id}
-                        onClick={() => setState((s) => intercambiarPregunta(s, 'A', -1, q.id))}
-                        className="rounded-xl border border-purple-700/60 bg-purple-950/30 p-2 text-left text-xs hover:bg-purple-900/40"
-                      >
-                        <div className="font-bold text-purple-300">{resumenVisualPregunta(q)}</div>
-                        <div className="mt-0.5 text-[11px] text-slate-300">{q.texto}</div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2">
-                {state.A.manoIds.map((id) => {
-                  const q = PREGUNTAS.find((p) => p.id === id)!;
-                  return (
-                    <button
-                      key={id}
-                      disabled={!esMiTurno}
-                      onClick={() => {
-                        if (modoCambio && state.fase < 3) setDarId(id);
-                        else setState((s) => hacerPregunta(s, 'A', id));
-                      }}
-                      className={`rounded-xl border p-2.5 text-left text-xs transition ${
-                        darId === id
-                          ? 'border-purple-400 bg-purple-500/20'
-                          : esMiTurno
-                            ? 'border-slate-700 bg-slate-950/70 hover:border-amber-400'
-                            : 'cursor-not-allowed border-slate-800 bg-slate-950/30 opacity-50'
-                      }`}
-                    >
-                      <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-amber-400">
-                        <span>#{q.id}</span>
-                        <span>{resumenVisualPregunta(q)}</span>
-                      </div>
-                      <div className="text-slate-200">{q.texto}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h3 className="flex items-center gap-1.5 text-sm font-bold text-white">
-              <HelpCircle className="h-4 w-4 text-emerald-400" /> Pistas
+      {/* Zona central: turno + carrusel + CTA */}
+      <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-white">
+              {esMiTurno ? '🟢 Tu turno' : enDeduccion ? 'Momento de deducción' : '⏳ Turno de la IA'}
             </h3>
-            <div className="flex gap-1 text-[11px]">
-              <button
-                onClick={() => setTabPistas('mias')}
-                className={`rounded px-2 py-0.5 font-semibold ${tabPistas === 'mias' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'}`}
-              >
-                Mías ({state.A.pistas.length})
-              </button>
-              <button
-                onClick={() => setTabPistas('rival')}
-                className={`rounded px-2 py-0.5 font-semibold ${tabPistas === 'rival' ? 'bg-sky-600 text-white' : 'bg-slate-800 text-slate-400'}`}
-              >
-                IA ({state.B.pistas.length})
-              </button>
-            </div>
+            <p className="text-xs text-slate-400">
+              Fase {state.fase} · {state.A.manoIds.length} preguntas en mano · Reserva {state.reservaIds.length}
+            </p>
           </div>
 
-          <div className="max-h-64 space-y-1.5 overflow-y-auto text-xs">
-            {(tabPistas === 'mias' ? state.A.pistas : state.B.pistas).length === 0 && (
-              <p className="text-slate-500">Sin preguntas registradas aún.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {esMiTurno && !state.yaCambioEnTurno && disponiblesCambio.length > 0 && state.fase < 3 && (
+              <button
+                onClick={() => {
+                  setModoCambio(!modoCambio);
+                  setDarId(null);
+                }}
+                className={`flex items-center gap-1 rounded-lg px-3 py-2 text-xs font-semibold ${
+                  modoCambio ? 'bg-purple-600 text-white' : 'border border-slate-700 bg-slate-800 text-slate-200'
+                }`}
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+                {modoCambio ? 'Cancelar cambio' : 'Cambiar pregunta'}
+              </button>
             )}
-            {[...(tabPistas === 'mias' ? state.A.pistas : state.B.pistas)].reverse().map((p, idx) => (
-              <div key={idx} className="rounded-lg border border-slate-800 bg-slate-950/80 p-2">
-                <div className="font-semibold text-amber-300">
-                  {resumenVisualPregunta(p.pregunta, p.respuesta)}
-                </div>
-                <div className="mt-0.5 text-[11px] text-slate-400">#{p.pregunta.id} {p.pregunta.texto}</div>
-              </div>
-            ))}
+            {esMiTurno && sinCartasEnMano && (
+              <button
+                onClick={() => setState((s) => pasarTurnoODeduccion(s, 'A'))}
+                className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold hover:bg-slate-700"
+              >
+                Pasar turno
+              </button>
+            )}
+            <BotonAdivinar disabled={!(esMiTurno || enDeduccion)} onClick={abrirAdivinar} />
           </div>
+        </div>
+
+        {modoCambio && state.fase < 3 && (
+          <p className="rounded-lg bg-purple-500/15 p-2 text-xs text-purple-200">
+            {darId === null
+              ? '1) Selecciona una pregunta de tu mano para entregar a la IA (no pierdes el turno):'
+              : '2) Confirma para cambiarla por una carta aleatoria de la IA:'}
+            {darId !== null && (
+              <button
+                onClick={() => {
+                  const rand = disponiblesCambio[Math.floor(Math.random() * disponiblesCambio.length)];
+                  setState((s) => intercambiarPregunta(s, 'A', darId, rand.id));
+                  setModoCambio(false);
+                  setDarId(null);
+                }}
+                className="ml-2 rounded bg-purple-600 px-2 py-0.5 font-bold text-white"
+              >
+                Confirmar intercambio
+              </button>
+            )}
+          </p>
+        )}
+
+        {state.fase === 3 && state.A.manoIds.length === 0 && esMiTurno && (
+          <p className="text-xs text-amber-300">
+            Fase 3: elige una pregunta que tuvo la IA para pedirla y hacerla en este turno.
+          </p>
+        )}
+
+        <CarruselPreguntas
+          preguntas={preguntasCarrusel}
+          habilitado={esMiTurno}
+          seleccionadaId={darId}
+          onElegir={elegirPregunta}
+          vacio="Sin preguntas disponibles en esta fase: pasa turno o intenta adivinar."
+        />
+      </div>
+
+      {/* Pistas */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h3 className="flex items-center gap-1.5 text-sm font-bold text-white">
+            <HelpCircle className="h-4 w-4 text-emerald-400" /> Pistas
+          </h3>
+          <div className="flex gap-1 text-[11px]">
+            <button
+              onClick={() => setTabPistas('mias')}
+              className={`rounded px-2 py-0.5 font-semibold ${tabPistas === 'mias' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'}`}
+            >
+              Mías ({state.A.pistas.length})
+            </button>
+            <button
+              onClick={() => setTabPistas('rival')}
+              className={`rounded px-2 py-0.5 font-semibold ${tabPistas === 'rival' ? 'bg-sky-600 text-white' : 'bg-slate-800 text-slate-400'}`}
+            >
+              IA ({state.B.pistas.length})
+            </button>
+          </div>
+        </div>
+
+        <div className="grid max-h-56 gap-1.5 overflow-y-auto text-xs sm:grid-cols-2 lg:grid-cols-3">
+          {listaPistas.length === 0 && <p className="text-slate-500">Sin preguntas registradas aún.</p>}
+          {[...listaPistas].reverse().map((p, idx) => (
+            <div key={idx} className="rounded-lg border border-slate-800 bg-slate-950/80 p-2">
+              <div className="font-semibold text-amber-300">{resumenVisualPregunta(p.pregunta, p.respuesta)}</div>
+              <div className="mt-0.5 text-[11px] text-slate-400">
+                #{p.pregunta.id} {p.pregunta.texto}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
+      {/* Herramientas de deducción */}
       <div className="space-y-3">
         <div className="flex gap-2">
           <button
@@ -422,7 +371,10 @@ export function PartidaIA({ uid, onSalir }: Props) {
       <ModalAdivinar
         abierto={modalAbierto}
         inicial={intentoInicial}
-        onCerrar={() => { setModalAbierto(false); setIntentoInicial(null); }}
+        onCerrar={() => {
+          setModalAbierto(false);
+          setIntentoInicial(null);
+        }}
         onConfirmar={(intento: IntentoGato) => {
           setModalAbierto(false);
           setIntentoInicial(null);

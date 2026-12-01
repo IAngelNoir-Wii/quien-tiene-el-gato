@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, ReactNode } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { Bot, Cat, LogOut, Plus, Trophy, Users } from 'lucide-react';
+import { Bot, Cat, LogOut, Plus, Trophy, Users, DoorOpen } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
 import { PartidaIA } from './components/PartidaIA';
 import { RankingsView } from './components/RankingsView';
@@ -58,6 +58,30 @@ export default function App() {
     return <AuthScreen />;
   }
 
+    function NavIcono({
+    etiqueta, activo, claseActiva, onClick, children,
+    }: { etiqueta: string; activo: boolean; claseActiva: string; onClick: () => void; children: ReactNode }) {
+    return (
+        <div className="group relative">
+        <button
+            onClick={onClick}
+            aria-label={etiqueta}
+            className={`flex h-9 w-9 items-center justify-center rounded-lg transition ${
+            activo ? claseActiva : 'bg-slate-800/70 text-slate-300 hover:bg-slate-700'
+            }`}
+        >
+            {children}
+        </button>
+        <span
+            role="tooltip"
+            className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-800 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow-lg ring-1 ring-slate-700 transition group-hover:opacity-100 group-focus-within:opacity-100"
+        >
+            {etiqueta}
+        </span>
+        </div>
+    );
+    }
+
   async function manejarCrear(modo: ModoSala) {
     if (!perfil) return;
     setErrorSala('');
@@ -83,45 +107,43 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <header className="border-b border-slate-800 bg-slate-900/70 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <button
-            onClick={() => setVista('lobby')}
-            className="flex items-center gap-2 text-lg font-extrabold text-white"
-          >
-            <Cat className="h-6 w-6 text-amber-400" />
-            ¿Quién tiene el gato?
-          </button>
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2">
+            <div className="flex items-center gap-3">
+            <button onClick={() => setVista('lobby')} className="flex items-center gap-2 font-extrabold text-white">
+                <Cat className="h-6 w-6 text-amber-400" />
+                <span className="hidden text-base sm:inline">¿Quién tiene el gato?</span>
+            </button>
 
-          <nav className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-            <button
-              onClick={() => setVista('lobby')}
-              className={`rounded-lg px-3 py-1.5 ${vista === 'lobby' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'}`}
-            >
-              Salas
-            </button>
-            <button
-              onClick={() => setVista('ia')}
-              className={`flex items-center gap-1 rounded-lg px-3 py-1.5 ${vista === 'ia' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}
-            >
-              <Bot className="h-3.5 w-3.5" /> Vs IA
-            </button>
-            <button
-              onClick={() => setVista('rankings')}
-              className={`flex items-center gap-1 rounded-lg px-3 py-1.5 ${vista === 'rankings' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'}`}
-            >
-              <Trophy className="h-3.5 w-3.5" /> Rankings
-            </button>
-            <span className="ml-2 text-slate-400">Hola, <strong className="text-white">{perfil.nombre}</strong></span>
-            <button
-              onClick={() => cerrarSesion()}
-              className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:text-white"
-              title="Cerrar sesión"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          </nav>
+            {vista === 'sala' && salaActiva && (
+                <button
+                onClick={() => navigator.clipboard.writeText(salaActiva)}
+                title="Código de sala · clic para copiar"
+                className="rounded-md border border-slate-700 bg-slate-800/60 px-2 py-0.5 font-mono text-[11px] tracking-widest text-slate-400 hover:text-white"
+                >
+                {salaActiva}
+                </button>
+            )}
+            </div>
+
+            <nav className="flex items-center gap-1.5">
+            <NavIcono etiqueta="Salas" activo={vista === 'lobby' || vista === 'sala'} claseActiva="bg-indigo-600 text-white" onClick={() => setVista('lobby')}>
+                <Users className="h-4 w-4" />
+            </NavIcono>
+            <NavIcono etiqueta="Vs IA" activo={vista === 'ia'} claseActiva="bg-amber-500 text-slate-950" onClick={() => setVista('ia')}>
+                <Bot className="h-4 w-4" />
+            </NavIcono>
+            <NavIcono etiqueta="Rankings" activo={vista === 'rankings'} claseActiva="bg-emerald-600 text-white" onClick={() => setVista('rankings')}>
+                <Trophy className="h-4 w-4" />
+            </NavIcono>
+
+            <span className="mx-1 hidden h-5 w-px bg-slate-700 sm:block" />
+            <span className="hidden text-xs text-slate-400 sm:inline">{perfil.nombre}</span>
+            <NavIcono etiqueta="Cerrar sesión" activo={false} claseActiva="" onClick={() => cerrarSesion()}>
+                <LogOut className="h-4 w-4" />
+            </NavIcono>
+            </nav>
         </div>
-      </header>
+        </header>
 
       <main className="mx-auto max-w-6xl p-4">
         {vista === 'ia' && <PartidaIA uid={perfil.uid} onSalir={() => setVista('lobby')} />}

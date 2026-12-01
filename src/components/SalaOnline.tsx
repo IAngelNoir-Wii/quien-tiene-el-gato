@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Copy, Eye, Network, Play, Sparkles, Table2, Users } from 'lucide-react';
+import { ReactNode, useEffect, useState } from 'react';
+import { Eye, Network, Play, Table2, Users } from 'lucide-react';
 import { Carton } from '../data/catalog';
 import { PREGUNTAS } from '../data/questions';
 import { NotasTablero, crearNotasIniciales } from '../engine/deduction';
@@ -25,7 +25,8 @@ import {
   suscribirSala,
 } from '../firebase/rooms';
 import { CalleCasas } from './CalleCasas';
-import { ChatPanel } from './ChatPanel';
+import { BotonAdivinar, CarruselPreguntas } from './CarruselPreguntas';
+import { ChatFlotante } from './ChatFlotante';
 import { HojaNotas } from './HojaNotas';
 import { ModalAdivinar } from './ModalAdivinar';
 import { EnlaceMapa, NodoMapa, TableroNodos } from './TableroNodos';
@@ -36,10 +37,33 @@ interface Props {
   codigo: string;
   miUid: string;
   miNombre: string;
-  onSalir: () => void;
+  onSalir: () => void; // ya no se usa aquí (la barra superior vuelve al lobby), se mantiene por compatibilidad con App
 }
 
-export function SalaOnline({ codigo, miUid, miNombre, onSalir }: Props) {
+/** Selector Hoja de Deducción / Mapa de Nodos (se reutiliza en 2 lados y en 1v5) */
+function SelectorHerramienta({
+  valor,
+  onCambiar,
+}: {
+  valor: 'tabla' | 'nodos';
+  onCambiar: (v: 'tabla' | 'nodos') => void;
+}): ReactNode {
+  const base = 'flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold';
+  const on = 'bg-indigo-600 text-white';
+  const off = 'border border-slate-800 bg-slate-900 text-slate-400';
+  return (
+    <div className="flex gap-2">
+      <button onClick={() => onCambiar('tabla')} className={`${base} ${valor === 'tabla' ? on : off}`}>
+        <Table2 className="h-4 w-4" /> Hoja de Deducción
+      </button>
+      <button onClick={() => onCambiar('nodos')} className={`${base} ${valor === 'nodos' ? on : off}`}>
+        <Network className="h-4 w-4" /> Mapa de Nodos
+      </button>
+    </div>
+  );
+}
+
+export function SalaOnline({ codigo, miUid, miNombre }: Props) {
   const [sala, setSala] = useState<SalaDoc | null>(null);
   const [miCarton, setMiCarton] = useState<Carton | null>(null);
   const [notas, setNotas] = useState<NotasTablero>(() => crearNotasIniciales());
@@ -136,6 +160,11 @@ export function SalaOnline({ codigo, miUid, miNombre, onSalir }: Props) {
     }
   }
 
+  function abrirAdivinar() {
+    setIntentoInicial(null);
+    setModalAbierto(true);
+  }
+
   const ganePartida =
     sala.modo === '1v5' && sala.game1v5
       ? Object.entries(sala.game1v5.scores).sort((a, b) => b[1] - a[1])[0]?.[0] === miUid
@@ -143,73 +172,45 @@ export function SalaOnline({ codigo, miUid, miNombre, onSalir }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/90 p-4">
-        <div className="flex items-center gap-3">
-          <Users className="h-6 w-6 text-indigo-400" />
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="font-bold text-white">Sala {sala.codigo}</h2>
-              <button
-                onClick={() => navigator.clipboard.writeText(sala.codigo)}
-                className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] hover:bg-slate-700"
-              >
-                <Copy className="inline h-3 w-3" /> Copiar
-              </button>
-            </div>
-            <p className="text-xs text-slate-400">
-              Modo {sala.modo.toUpperCase()} · Jugadores: {listaJugadores.length}/{sala.capacidad}
-            </p>
-          </div>
-        </div>
-        <button
-          onClick={onSalir}
-          className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs hover:bg-slate-800"
-        >
-          Volver al Lobby
-        </button>
-      </div>
-
+      {/* ===== SALA DE ESPERA ===== */}
       {sala.status === 'waiting' && (
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
-            <h3 className="mb-3 font-bold text-white">Jugadores conectados</h3>
-            <div className="space-y-2">
-              {listaJugadores.map((j) => (
-                <div
-                  key={j.uid}
-                  className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm"
-                >
-                  <span>{j.nombre}</span>
-                  <span className="rounded bg-indigo-500/20 px-2 py-0.5 text-xs font-semibold text-indigo-300">
-                    {j.equipo === 'FFA' ? 'Todos' : `Equipo ${j.equipo}`}
-                  </span>
-                </div>
-              ))}
-            </div>
-            {sala.hostUid === miUid && (
-              <button
-                disabled={listaJugadores.length < sala.capacidad}
-                onClick={() => iniciarSala(sala)}
-                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-2.5 text-sm font-bold text-slate-950 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
+        <div className="mx-auto max-w-xl rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
+          <h3 className="mb-3 flex items-center gap-2 font-bold text-white">
+            <Users className="h-5 w-5 text-indigo-400" />
+            Jugadores conectados ({listaJugadores.length}/{sala.capacidad}) · {sala.modo.toUpperCase()}
+          </h3>
+          <div className="space-y-2">
+            {listaJugadores.map((j) => (
+              <div
+                key={j.uid}
+                className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-sm"
               >
-                <Play className="h-4 w-4" />
-                {listaJugadores.length < sala.capacidad
-                  ? `Esperando jugadores (${listaJugadores.length}/${sala.capacidad})`
-                  : 'Iniciar Partida'}
-              </button>
-            )}
+                <span>{j.nombre}</span>
+                <span className="rounded bg-indigo-500/20 px-2 py-0.5 text-xs font-semibold text-indigo-300">
+                  {j.equipo === 'FFA' ? 'Todos' : `Equipo ${j.equipo}`}
+                </span>
+              </div>
+            ))}
           </div>
-          <ChatPanel
-            codigoSala={codigo}
-            miUid={miUid}
-            miNombre={miNombre}
-            miEquipo={miEquipo}
-            mensajes={mensajes}
-            es2v2={sala.modo === '2v2'}
-          />
+          {sala.hostUid === miUid && (
+            <button
+              disabled={listaJugadores.length < sala.capacidad}
+              onClick={() => iniciarSala(sala)}
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-2.5 text-sm font-bold text-slate-950 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
+            >
+              <Play className="h-4 w-4" />
+              {listaJugadores.length < sala.capacidad
+                ? `Esperando jugadores (${listaJugadores.length}/${sala.capacidad})`
+                : 'Iniciar Partida'}
+            </button>
+          )}
+          <p className="mt-3 text-center text-[11px] text-slate-500">
+            Comparte el código de sala (arriba, en la barra) para que se unan. El chat está en el botón de abajo a la derecha.
+          </p>
         </div>
       )}
 
+      {/* ===== 1v1 y 2v2 ===== */}
       {(sala.status === 'playing' || sala.status === 'finished') &&
         (sala.modo === '1v1' || sala.modo === '2v2') &&
         sala.game2Lados &&
@@ -228,6 +229,13 @@ export function SalaOnline({ codigo, miUid, miNombre, onSalir }: Props) {
           const ultimaPistaRival = g[rival].pistas[g[rival].pistas.length - 1];
           const sinCartas = g[lado].manoIds.length === 0 && !(g.fase === 3 && disponiblesFase3.length > 0);
 
+          // Carrusel: tu mano; si está vacía en Fase 3, las preguntas que puedes pedir al rival
+          const idsCarrusel = g[lado].manoIds.length > 0 ? g[lado].manoIds : g.fase === 3 ? disponiblesFase3 : [];
+          const preguntasCarrusel = idsCarrusel.map((id) => PREGUNTAS.find((p) => p.id === id)!);
+          const pidiendoFase3 = g[lado].manoIds.length === 0 && g.fase === 3;
+
+          const pistasMostradas = tabPistas === 'mias' ? g[lado].pistas : g[rival].pistas;
+
           return (
             <div className="space-y-4">
               {ultimaPistaRival && (
@@ -243,181 +251,106 @@ export function SalaOnline({ codigo, miUid, miNombre, onSalir }: Props) {
                 </div>
               )}
 
-              {miCarton && (
-                <CalleCasas
-                  carton={miCarton}
-                  titulo={`Cartón Secreto de tu Equipo (${lado})`}
-                />
-              )}
+              {/* Cartón compacto */}
+              {miCarton && <CalleCasas carton={miCarton} titulo={`Cartón secreto de tu equipo (${lado})`} />}
 
+              {/* Aviso de deducción: solo "seguir"; adivinar está en el CTA */}
               {enDeduccion && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-500/50 bg-indigo-500/10 p-4">
                   <div className="text-sm font-semibold text-indigo-200">
                     Momento de Deducción (Fin de Fase {g.fase})
                   </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => { setIntentoInicial(null); setModalAbierto(true); }}
-                      className="rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950"
-                    >
-                      Adivinar Gato
-                    </button>
-                    <button
-                      onClick={() => pasarDeduccionOnline(sala, lado)}
-                      className="rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-semibold"
-                    >
-                      Seguir a Fase {g.fase + 1}
-                    </button>
-                  </div>
+                  <button
+                    onClick={() => pasarDeduccionOnline(sala, lado)}
+                    className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-semibold hover:bg-slate-700"
+                  >
+                    Seguir a Fase {g.fase + 1}
+                  </button>
                 </div>
               )}
 
-              <div className="grid gap-4 lg:grid-cols-3">
-                <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4 lg:col-span-2">
-                  {sinCartas ? (
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <h3 className="font-bold text-emerald-300">Preguntas completadas en esta fase</h3>
-                          <p className="text-xs text-slate-400">Resumen visual con íconos</p>
-                        </div>
-                        <div className="flex gap-2">
-                          {esMiTurno && (
-                            <button
-                              onClick={() => pasarDeduccionOnline(sala, lado)}
-                              className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold"
-                            >
-                              Pasar turno
-                            </button>
-                          )}
-                          {(esMiTurno || enDeduccion) && (
-                            <button
-                              onClick={() => { setIntentoInicial(null); setModalAbierto(true); }}
-                              className="flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950"
-                            >
-                              <Sparkles className="h-3.5 w-3.5" /> Adivinar Gato
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {g[lado].pistas.map((p, idx) => (
-                          <div
-                            key={idx}
-                            className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-100"
-                          >
-                            {resumenVisualPregunta(p.pregunta, p.respuesta)}
-                          </div>
-                        ))}
-                      </div>
+              {/* Zona central: turno + carrusel + CTA */}
+              <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-bold text-white">
+                      {sala.status === 'finished'
+                        ? 'Partida finalizada'
+                        : esMiTurno
+                          ? '🟢 Turno de tu equipo'
+                          : enDeduccion
+                            ? 'Momento de deducción'
+                            : `⏳ Turno de Equipo ${g.turno}`}
                     </div>
-                  ) : (
-                    <>
-                      <div className="flex items-center justify-between">
-                        <div className="text-sm font-bold text-white">
-                          Fase {g.fase} · {esMiTurno ? '🟢 Turno de tu equipo' : `⏳ Turno de Equipo ${g.turno}`}
-                        </div>
-                        {(esMiTurno || enDeduccion) && (
-                          <button
-                            onClick={() => { setIntentoInicial(null); setModalAbierto(true); }}
-                            className="flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950"
-                          >
-                            <Sparkles className="h-3.5 w-3.5" /> Adivinar Gato
-                          </button>
-                        )}
-                      </div>
+                    <p className="text-xs text-slate-400">
+                      Fase {g.fase} · {g[lado].manoIds.length} preguntas en mano
+                    </p>
+                  </div>
 
-                      <div className="grid max-h-60 gap-2 overflow-y-auto sm:grid-cols-2">
-                        {g[lado].manoIds.map((id) => {
-                          const q = PREGUNTAS.find((p) => p.id === id)!;
-                          return (
-                            <button
-                              key={id}
-                              disabled={!esMiTurno}
-                              onClick={() => enviarPreguntaOnline(codigo, lado, miUid, id)}
-                              className="rounded-xl border border-slate-700 bg-slate-950/70 p-2.5 text-left text-xs hover:border-amber-400 disabled:opacity-40"
-                            >
-                              <div className="mb-1 flex justify-between text-[11px] font-bold text-amber-400">
-                                <span>#{q.id}</span>
-                                <span>{resumenVisualPregunta(q)}</span>
-                              </div>
-                              {q.texto}
-                            </button>
-                          );
-                        })}
-                        {g.fase === 3 && g[lado].manoIds.length === 0 && esMiTurno &&
-                          disponiblesFase3.map((id) => {
-                            const q = PREGUNTAS.find((p) => p.id === id)!;
-                            return (
-                              <button
-                                key={id}
-                                onClick={() => intercambiarPreguntaOnline(sala, lado, -1, id)}
-                                className="rounded-xl border border-purple-700/60 bg-purple-950/30 p-2 text-left text-xs"
-                              >
-                                <div className="font-bold text-purple-300">{resumenVisualPregunta(q)}</div>
-                                Pedir #{q.id}: {q.texto}
-                              </button>
-                            );
-                          })}
-                      </div>
-                    </>
-                  )}
-
-                  <div className="border-t border-slate-800 pt-2">
-                    <div className="mb-1.5 flex items-center gap-1.5 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {esMiTurno && sinCartas && (
                       <button
-                        onClick={() => setTabPistas('mias')}
-                        className={`rounded px-2 py-0.5 font-semibold ${tabPistas === 'mias' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'}`}
+                        onClick={() => pasarDeduccionOnline(sala, lado)}
+                        className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold hover:bg-slate-700"
                       >
-                        Mis pistas ({g[lado].pistas.length})
+                        Pasar turno
                       </button>
-                      <button
-                        onClick={() => setTabPistas('rival')}
-                        className={`rounded px-2 py-0.5 font-semibold ${tabPistas === 'rival' ? 'bg-sky-600 text-white' : 'bg-slate-800 text-slate-400'}`}
-                      >
-                        Qué preguntó el rival ({g[rival].pistas.length})
-                      </button>
-                    </div>
-                    <div className="max-h-32 space-y-1 overflow-y-auto text-xs">
-                      {[...(tabPistas === 'mias' ? g[lado].pistas : g[rival].pistas)].reverse().map((p, i) => (
-                        <div key={i} className="text-slate-300">
-                          <span className="font-semibold text-amber-300">{resumenVisualPregunta(p.pregunta, p.respuesta)}</span>{' '}
-                          <span className="text-slate-500">· #{p.pregunta.id} {p.pregunta.texto}</span>
-                        </div>
-                      ))}
-                    </div>
+                    )}
+                    <BotonAdivinar disabled={!(esMiTurno || enDeduccion)} onClick={abrirAdivinar} />
                   </div>
                 </div>
 
-                <ChatPanel
-                  codigoSala={codigo}
-                  miUid={miUid}
-                  miNombre={miNombre}
-                  miEquipo={miEquipo}
-                  mensajes={mensajes}
-                  es2v2={sala.modo === '2v2'}
+                {pidiendoFase3 && esMiTurno && (
+                  <p className="text-xs text-amber-300">
+                    Fase 3: elige una pregunta que ya hizo el rival para pedirla en este turno.
+                  </p>
+                )}
+
+                <CarruselPreguntas
+                  preguntas={preguntasCarrusel}
+                  habilitado={esMiTurno}
+                  onElegir={(id) =>
+                    pidiendoFase3
+                      ? intercambiarPreguntaOnline(sala, lado, -1, id)
+                      : enviarPreguntaOnline(codigo, lado, miUid, id)
+                  }
+                  vacio="Sin preguntas disponibles en esta fase: pasa turno o intenta adivinar."
                 />
+
+                {/* Pistas */}
+                <div className="border-t border-slate-800 pt-2">
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[11px]">
+                    <button
+                      onClick={() => setTabPistas('mias')}
+                      className={`rounded px-2 py-0.5 font-semibold ${tabPistas === 'mias' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'}`}
+                    >
+                      Mis pistas ({g[lado].pistas.length})
+                    </button>
+                    <button
+                      onClick={() => setTabPistas('rival')}
+                      className={`rounded px-2 py-0.5 font-semibold ${tabPistas === 'rival' ? 'bg-sky-600 text-white' : 'bg-slate-800 text-slate-400'}`}
+                    >
+                      Qué preguntó el rival ({g[rival].pistas.length})
+                    </button>
+                  </div>
+                  <div className="max-h-32 space-y-1 overflow-y-auto text-xs">
+                    {[...pistasMostradas].reverse().map((p, i) => (
+                      <div key={i} className="text-slate-300">
+                        <span className="font-semibold text-amber-300">
+                          {resumenVisualPregunta(p.pregunta, p.respuesta)}
+                        </span>{' '}
+                        <span className="text-slate-500">
+                          · #{p.pregunta.id} {p.pregunta.texto}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
 
+              {/* Herramientas de deducción */}
               <div className="space-y-3">
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setHerramienta('tabla')}
-                    className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
-                      herramienta === 'tabla' ? 'bg-indigo-600 text-white' : 'border border-slate-800 bg-slate-900 text-slate-400'
-                    }`}
-                  >
-                    <Table2 className="h-4 w-4" /> Hoja de Deducción
-                  </button>
-                  <button
-                    onClick={() => setHerramienta('nodos')}
-                    className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
-                      herramienta === 'nodos' ? 'bg-indigo-600 text-white' : 'border border-slate-800 bg-slate-900 text-slate-400'
-                    }`}
-                  >
-                    <Network className="h-4 w-4" /> Mapa de Nodos
-                  </button>
-                </div>
+                <SelectorHerramienta valor={herramienta} onCambiar={setHerramienta} />
 
                 {herramienta === 'tabla' ? (
                   <HojaNotas
@@ -442,7 +375,10 @@ export function SalaOnline({ codigo, miUid, miNombre, onSalir }: Props) {
               <ModalAdivinar
                 abierto={modalAbierto}
                 inicial={intentoInicial}
-                onCerrar={() => { setModalAbierto(false); setIntentoInicial(null); }}
+                onCerrar={() => {
+                  setModalAbierto(false);
+                  setIntentoInicial(null);
+                }}
                 onConfirmar={(intento: IntentoGato) => {
                   setModalAbierto(false);
                   setIntentoInicial(null);
@@ -453,26 +389,42 @@ export function SalaOnline({ codigo, miUid, miNombre, onSalir }: Props) {
           );
         })()}
 
-      {(sala.status === 'playing' || sala.status === 'finished') && sala.modo === '1v5' && sala.game1v5 && (
+      {/* ===== 1v5 ===== */}
+      {(sala.status === 'playing' || sala.status === 'finished') &&
+        sala.modo === '1v5' &&
+        sala.game1v5 &&
         (() => {
           const g = sala.game1v5;
           const soyDesignado = g.designadoUid === miUid;
           const eliminado = g.eliminadosRonda.includes(miUid);
           const yaResolvio = g.resueltosRonda.includes(miUid);
-          const esMiTurno = !soyDesignado && g.turnoUid === miUid && !eliminado && !yaResolvio && !sala.pendiente && sala.status === 'playing';
+          const esMiTurno =
+            !soyDesignado && g.turnoUid === miUid && !eliminado && !yaResolvio && !sala.pendiente && sala.status === 'playing';
           const misCartas = g.manos[miUid] ?? [];
           const misPistas = g.pistas[miUid] ?? [];
           const ultimoLog = g.historial[g.historial.length - 1];
+          const puedoTomarReserva = misCartas.length === 0 && g.reservaIds.length > 0 && esMiTurno;
+
+          const estado = eliminado
+            ? 'Eliminado en esta ronda'
+            : yaResolvio
+              ? '¡Ya adivinaste esta ronda!'
+              : esMiTurno
+                ? '🟢 Tu turno'
+                : '⏳ Esperando turno';
 
           return (
             <div className="space-y-4">
               {ultimoLog && (
                 <div className="flex items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-2.5 text-xs text-sky-200">
                   <Eye className="h-4 w-4 shrink-0 text-sky-400" />
-                  <span><strong>Última jugada en la mesa:</strong> {ultimoLog}</span>
+                  <span>
+                    <strong>Última jugada en la mesa:</strong> {ultimoLog}
+                  </span>
                 </div>
               )}
 
+              {/* Marcador + turno actual */}
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-3 text-xs sm:col-span-2">
                   <div className="mb-2 font-bold text-amber-400">
@@ -497,141 +449,92 @@ export function SalaOnline({ codigo, miUid, miNombre, onSalir }: Props) {
                 </div>
               </div>
 
+              {/* Designado: solo ve su cartón compacto */}
               {soyDesignado && miCarton && (
-                <CalleCasas carton={miCarton} titulo="Eres el Jugador Designado esta ronda (Tu Cartón)" />
+                <CalleCasas carton={miCarton} titulo="Eres el jugador designado esta ronda (tu cartón)" />
               )}
 
+              {/* Retadores: zona central + herramientas */}
               {!soyDesignado && (
-                <div className="grid gap-4 lg:grid-cols-3">
-                  <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4 lg:col-span-2">
-                    {misCartas.length === 0 && g.reservaIds.length === 0 ? (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <h4 className="font-bold text-emerald-300">Todas tus preguntas respondidas</h4>
-                          {esMiTurno && (
-                            <button
-                              onClick={() => { setIntentoInicial(null); setModalAbierto(true); }}
-                              className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950"
-                            >
-                              Adivinar Gato
-                            </button>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {misPistas.map((p, i) => (
-                            <div key={i} className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-100">
-                              {resumenVisualPregunta(p.pregunta, p.respuesta)}
-                            </div>
-                          ))}
-                        </div>
+                <>
+                  <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="text-sm font-bold text-white">{estado}</div>
+                        <p className="text-xs text-slate-400">
+                          {misCartas.length} preguntas en mano · Reserva {g.reservaIds.length}
+                        </p>
                       </div>
-                    ) : (
-                      <>
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm font-bold">
-                            {eliminado ? 'Eliminado en esta ronda' : yaResolvio ? '¡Ya adivinaste esta ronda!' : esMiTurno ? '🟢 Tu turno' : '⏳ Esperando turno'}
-                          </span>
-                          {esMiTurno && (
-                            <button
-                              onClick={() => { setIntentoInicial(null); setModalAbierto(true); }}
-                              className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950"
-                            >
-                              Adivinar Gato
-                            </button>
-                          )}
-                        </div>
 
-                        <div className="grid max-h-56 gap-2 overflow-y-auto sm:grid-cols-2">
-                          {misCartas.map((id) => {
-                            const q = PREGUNTAS.find((p) => p.id === id)!;
-                            return (
-                              <button
-                                key={id}
-                                disabled={!esMiTurno}
-                                onClick={() => enviarPreguntaOnline(codigo, 'CHALLENGER', miUid, id)}
-                                className="rounded-xl border border-slate-700 bg-slate-950/70 p-2 text-left text-xs hover:border-amber-400 disabled:opacity-40"
-                              >
-                                <div className="font-bold text-amber-400">{resumenVisualPregunta(q)}</div>
-                                #{q.id} {q.texto}
-                              </button>
-                            );
-                          })}
-                          {misCartas.length === 0 && g.reservaIds.length > 0 && esMiTurno && (
-                            <button
-                              onClick={() => tomarReserva1v5(sala, miUid)}
-                              className="col-span-full rounded-xl bg-indigo-600 py-2 text-xs font-bold"
-                            >
-                              Tomar 2 preguntas de la reserva ({g.reservaIds.length} restantes)
-                            </button>
-                          )}
-                        </div>
-                      </>
-                    )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {puedoTomarReserva && (
+                          <button
+                            onClick={() => tomarReserva1v5(sala, miUid)}
+                            className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold hover:bg-indigo-500"
+                          >
+                            Tomar 2 de la reserva ({g.reservaIds.length})
+                          </button>
+                        )}
+                        <BotonAdivinar disabled={!esMiTurno} onClick={abrirAdivinar} />
+                      </div>
+                    </div>
+
+                    <CarruselPreguntas
+                      preguntas={misCartas.map((id) => PREGUNTAS.find((p) => p.id === id)!)}
+                      habilitado={esMiTurno}
+                      onElegir={(id) => enviarPreguntaOnline(codigo, 'CHALLENGER', miUid, id)}
+                      vacio={
+                        g.reservaIds.length > 0
+                          ? 'Te quedaste sin preguntas: toma 2 de la reserva en tu turno.'
+                          : 'Todas tus preguntas fueron respondidas: intenta adivinar.'
+                      }
+                    />
 
                     <div className="max-h-32 space-y-1 overflow-y-auto border-t border-slate-800 pt-2 text-xs">
+                      {misPistas.length === 0 && <p className="text-slate-500">Sin pistas aún.</p>}
                       {[...misPistas].reverse().map((p, i) => (
                         <div key={i}>
-                          <span className="font-semibold text-amber-300">{resumenVisualPregunta(p.pregunta, p.respuesta)}</span>{' '}
-                          <span className="text-slate-500">· #{p.pregunta.id} {p.pregunta.texto}</span>
+                          <span className="font-semibold text-amber-300">
+                            {resumenVisualPregunta(p.pregunta, p.respuesta)}
+                          </span>{' '}
+                          <span className="text-slate-500">
+                            · #{p.pregunta.id} {p.pregunta.texto}
+                          </span>
                         </div>
                       ))}
                     </div>
                   </div>
 
-                  <ChatPanel
-                    codigoSala={codigo}
-                    miUid={miUid}
-                    miNombre={miNombre}
-                    mensajes={mensajes}
-                    es2v2={false}
-                  />
-                </div>
-              )}
-
-              {!soyDesignado && (
-                <div className="space-y-3">
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => setHerramienta('tabla')}
-                      className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
-                        herramienta === 'tabla' ? 'bg-indigo-600 text-white' : 'border border-slate-800 bg-slate-900 text-slate-400'
-                      }`}
-                    >
-                      <Table2 className="h-4 w-4" /> Hoja de Deducción
-                    </button>
-                    <button
-                      onClick={() => setHerramienta('nodos')}
-                      className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
-                        herramienta === 'nodos' ? 'bg-indigo-600 text-white' : 'border border-slate-800 bg-slate-900 text-slate-400'
-                      }`}
-                    >
-                      <Network className="h-4 w-4" /> Mapa de Nodos
-                    </button>
+                  <div className="space-y-3">
+                    <SelectorHerramienta valor={herramienta} onCambiar={setHerramienta} />
+                    {herramienta === 'tabla' ? (
+                      <HojaNotas
+                        notas={notas}
+                        onChange={setNotas}
+                        onProponerCasa={(casa) => {
+                          setIntentoInicial(casa);
+                          setModalAbierto(true);
+                        }}
+                      />
+                    ) : (
+                      <TableroNodos
+                        nodos={nodos}
+                        enlaces={enlaces}
+                        onChangeNodos={setNodos}
+                        onChangeEnlaces={setEnlaces}
+                      />
+                    )}
                   </div>
-                  {herramienta === 'tabla' ? (
-                    <HojaNotas
-                      notas={notas}
-                      onChange={setNotas}
-                      onProponerCasa={(casa) => {
-                        setIntentoInicial(casa);
-                        setModalAbierto(true);
-                      }}
-                    />
-                  ) : (
-                    <TableroNodos
-                      nodos={nodos}
-                      enlaces={enlaces}
-                      onChangeNodos={setNodos}
-                      onChangeEnlaces={setEnlaces}
-                    />
-                  )}
-                </div>
+                </>
               )}
 
               <ModalAdivinar
                 abierto={modalAbierto}
                 inicial={intentoInicial}
-                onCerrar={() => { setModalAbierto(false); setIntentoInicial(null); }}
+                onCerrar={() => {
+                  setModalAbierto(false);
+                  setIntentoInicial(null);
+                }}
                 onConfirmar={(intento: IntentoGato) => {
                   setModalAbierto(false);
                   setIntentoInicial(null);
@@ -640,8 +543,17 @@ export function SalaOnline({ codigo, miUid, miNombre, onSalir }: Props) {
               />
             </div>
           );
-        })()
-      )}
+        })()}
+
+      {/* Chat flotante disponible en todas las fases */}
+      <ChatFlotante
+        codigoSala={codigo}
+        miUid={miUid}
+        miNombre={miNombre}
+        miEquipo={miEquipo}
+        mensajes={mensajes}
+        es2v2={sala.modo === '2v2'}
+      />
 
       <VictoriaOverlay
         visible={mostrarVictoria}
