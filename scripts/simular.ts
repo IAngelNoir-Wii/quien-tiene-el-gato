@@ -13,14 +13,17 @@ import {
   intercambiarPregunta,
   obtenerPreguntasIntercambiablesRival,
   pasarTurnoODeduccion,
+  puedeAdivinarAhora,
 } from './gameLoop';
 
 function ejecutarTurnoIA(state: EstadoPartida, lado: Lado, dificultad: DificultadIA): EstadoPartida {
   const jugador = state[lado];
+  
 
   if (state.subEstado === 'DEDUCCION_1' || state.subEstado === 'DEDUCCION_2') {
     const nivel = dificultad === 'facil' ? 'basico' : dificultad === 'medio' ? 'medio' : 'avanzado';
     const sol = extraerSolucionGato(deducirTablero(jugador.pistas, nivel));
+    puedeAdivinar: puedeAdivinarAhora(state),
     return sol ? intentarAdivinar(state, lado, sol) : pasarTurnoODeduccion(state, lado);
   }
 
