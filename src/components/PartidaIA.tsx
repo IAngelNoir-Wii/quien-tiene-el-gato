@@ -91,9 +91,9 @@ export function PartidaIA({ uid, onSalir }: Props) {
         const accion = decidirTurnoIA({
           dificultad,
           pistasObtenidas: prev.B.pistas,
-          puedeAdivinar: puedeAdivinarAhora(prev),
           manoIA: prev.B.manoIds.map((id) => PREGUNTAS.find((q) => q.id === id)!),
           puedeIntercambiar: !prev.yaCambioEnTurno && disponibles.length > 0,
+          puedeAdivinar: puedeAdivinarAhora(prev),
           preguntasRivalDisponibles: disponibles,
         });
 
@@ -117,6 +117,9 @@ export function PartidaIA({ uid, onSalir }: Props) {
     (state.subEstado === 'DEDUCCION_1' || state.subEstado === 'DEDUCCION_2') &&
     !state.deduccionListos.A &&
     !state.ganador;
+
+  // No se puede adivinar durante los turnos de la Fase 1
+  const puedeAdivinar = puedeAdivinarAhora(state) && (esMiTurno || enDeduccion);
 
   const ultimaPistaIA = state.B.pistas[state.B.pistas.length - 1];
   const ultimoEventoIA = [...state.historial].reverse().find((h) => h.includes(' B ') || h.startsWith('B '));
@@ -230,6 +233,9 @@ export function PartidaIA({ uid, onSalir }: Props) {
             <p className="text-xs text-slate-400">
               Fase {state.fase} · {state.A.manoIds.length} preguntas en mano · Reserva {state.reservaIds.length}
             </p>
+            {state.fase === 1 && state.subEstado === 'TURNOS' && (
+              <p className="text-[11px] text-amber-300/80">Podrás adivinar al terminar la Fase 1.</p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -255,7 +261,7 @@ export function PartidaIA({ uid, onSalir }: Props) {
                 Pasar turno
               </button>
             )}
-            <BotonAdivinar disabled={!(esMiTurno || enDeduccion)} onClick={abrirAdivinar} />
+            <BotonAdivinar disabled={!puedeAdivinar} onClick={abrirAdivinar} />
           </div>
         </div>
 
@@ -355,10 +361,14 @@ export function PartidaIA({ uid, onSalir }: Props) {
           <HojaNotas
             notas={notas}
             onChange={setNotas}
-            onProponerCasa={(casa) => {
-              setIntentoInicial(casa);
-              setModalAbierto(true);
-            }}
+            onProponerCasa={
+              puedeAdivinar
+                ? (casa) => {
+                    setIntentoInicial(casa);
+                    setModalAbierto(true);
+                  }
+                : undefined
+            }
           />
         ) : (
           <TableroNodos
