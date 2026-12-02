@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { Cat } from 'lucide-react';
-import { BotonTema } from './components/BotonTema';
+import { BotonTema } from './BotonTema';
 import {
   iniciarSesionCorreo,
   iniciarSesionGoogle,
