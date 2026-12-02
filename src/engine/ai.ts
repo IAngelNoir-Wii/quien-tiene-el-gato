@@ -23,6 +23,7 @@ export interface ContextoIA {
   manoIA: Pregunta[];
   puedeIntercambiar: boolean;
   preguntasRivalDisponibles: Pregunta[];
+  puedeAdivinar: boolean;
 }
 
 function elegirAleatorio<T>(lista: T[]): T {
@@ -74,7 +75,9 @@ function intentoProbable(grid: GridPosibilidades): IntentoGato {
 }
 
 export function decidirTurnoIA(ctx: ContextoIA): AccionIA {
-  const { dificultad, pistasObtenidas, manoIA, puedeIntercambiar, preguntasRivalDisponibles } = ctx;
+  const { dificultad, pistasObtenidas, manoIA, puedeIntercambiar, preguntasRivalDisponibles, puedeAdivinar } = ctx;
+  const adivinar = (intento: IntentoGato): AccionIA =>
+  puedeAdivinar ? { tipo: 'ADIVINAR', intento } : { tipo: 'PREGUNTAR', preguntaId: -1 }; // -1 = pasa turno
 
   // 1. Calcular el tablero según la inteligencia de la dificultad
   const nivel = dificultad === 'facil' ? 'basico' : dificultad === 'medio' ? 'medio' : 'avanzado';
@@ -82,16 +85,16 @@ export function decidirTurnoIA(ctx: ContextoIA): AccionIA {
 
   // 2. ¿Ya tiene solución exacta al 100%?
   const solucionExacta = extraerSolucionGato(grid);
-  if (solucionExacta) {
-    return { tipo: 'ADIVINAR', intento: solucionExacta };
+  if (solucionExacta && puedeAdivinar) {
+    return { return adivinar(solucionExacta); };
   }
 
   // 3. Lógica específica por dificultad
   if (dificultad === 'facil') {
     const casasGato = [0, 1, 2, 3, 4].filter((h) => grid[h].mascota['Gato']);
     // Ocasionalmente se arriesga tras 9+ pistas si ya intuye la casa
-    if (pistasObtenidas.length >= 9 && casasGato.length <= 2 && Math.random() < 0.25) {
-      return { tipo: 'ADIVINAR', intento: intentoProbable(grid) };
+    if (puedeAdivinar && pistasObtenidas.length >= 9 && casasGato.length <= 2 && Math.random() < 0.25) {
+      return {return adivinar(intentoProbable(grid))};
     }
 
     if (manoIA.length > 0) {
@@ -131,7 +134,7 @@ export function decidirTurnoIA(ctx: ContextoIA): AccionIA {
     };
     }
 
-    return { tipo: 'ADIVINAR', intento: intentoProbable(grid) };
+    return { return adivinar(intentoProbable(grid)) };
   }
 
   // Dificultad: DIFÍCIL
@@ -166,5 +169,5 @@ export function decidirTurnoIA(ctx: ContextoIA): AccionIA {
     }
 
   // Último recurso si ya no quedan preguntas ni intercambios posibles
-  return { tipo: 'ADIVINAR', intento: intentoProbable(grid) };
+  return { return adivinar(intentoProbable(grid)) };
 }
