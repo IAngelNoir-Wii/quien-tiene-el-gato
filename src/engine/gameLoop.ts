@@ -192,9 +192,17 @@ export function intercambiarPregunta(
   return s;
 }
 
+export function puedeAdivinarAhora(s: { fase: FaseJuego; subEstado: SubEstado }): boolean {
+  return (
+    s.subEstado === 'DEDUCCION_1' ||
+    s.subEstado === 'DEDUCCION_2' ||
+    (s.subEstado === 'TURNOS' && s.fase >= 2)
+  );
+}
+
 export function intentarAdivinar(state: EstadoPartida, lado: Lado, intento: IntentoGato): EstadoPartida {
   const s = clonarEstado(state);
-  if (s.ganador) return s;
+  if (s.ganador || !puedeAdivinarAhora(s)) return s;
 
   const rival = s[lado === 'A' ? 'B' : 'A'];
   const acerto = verificarSolucionGato(rival.carton, intento);
