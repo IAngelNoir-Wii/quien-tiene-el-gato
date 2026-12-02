@@ -6,6 +6,7 @@ import { PartidaIA } from './components/PartidaIA';
 import { RankingsView } from './components/RankingsView';
 import { SalaOnline } from './components/SalaOnline';
 import { PerfilUsuario, asegurarPerfilUsuario, cerrarSesion } from './firebase/auth';
+import { BotonTema } from './components/BotonTema';
 import { auth } from './firebase/config';
 import {
   ModoSala,
@@ -135,6 +136,7 @@ export default function App() {
             <NavIcono etiqueta="Rankings" activo={vista === 'rankings'} claseActiva="bg-emerald-600 text-white" onClick={() => setVista('rankings')}>
                 <Trophy className="h-4 w-4" />
             </NavIcono>
+             <BotonTema />
 
             <span className="mx-1 hidden h-5 w-px bg-slate-700 sm:block" />
             <span className="hidden text-xs text-slate-400 sm:inline">{perfil.nombre}</span>
