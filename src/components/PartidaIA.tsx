@@ -17,6 +17,7 @@ import {
   intercambiarPregunta,
   obtenerPreguntasIntercambiablesRival,
   pasarTurnoODeduccion,
+  puedeAdivinarAhora,
 } from '../engine/gameLoop';
 import { registrarVictoriaIA } from '../firebase/rankings';
 import { CalleCasas } from './CalleCasas';
