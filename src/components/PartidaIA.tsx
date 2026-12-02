@@ -90,6 +90,7 @@ export function PartidaIA({ uid, onSalir }: Props) {
         const accion = decidirTurnoIA({
           dificultad,
           pistasObtenidas: prev.B.pistas,
+          puedeAdivinar: puedeAdivinarAhora(prev),
           manoIA: prev.B.manoIds.map((id) => PREGUNTAS.find((q) => q.id === id)!),
           puedeIntercambiar: !prev.yaCambioEnTurno && disponibles.length > 0,
           preguntasRivalDisponibles: disponibles,
