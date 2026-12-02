@@ -14,15 +14,82 @@ const CAPAS_COMPLETAS = false;
 
 const POSICIONES: Record<CapaCategoria, CSSProperties> = {
   pais: { left: '38%', top: '6%', width: '26%' },       // bandera
-  comida: { left: '21%', top: '61%', width: '20%' },     // comida
-  bebida: { left: '15%', top: '52%', width: '20%' },     // bebida
-  mascota: { left: '75%', top: '44%', width: '28%' },    // mascota
+  comida: { left: '21%', top: '38%', width: '26%' },     // comida
+  bebida: { left: '15%', top: '52%', width: '22%' },     // bebida
+  mascota: { left: '60%', top: '66%', width: '28%' },    // mascota
 };
 
 const Z_INDEX: Record<CapaCategoria, number> = { pais: 1, comida: 2, bebida: 3, mascota: 4 };
 const ORDEN: CapaCategoria[] = ['pais', 'comida', 'bebida', 'mascota'];
 
-/** Devuelve el valor a mostrar para una categoría, o null si todavía no hay uno claro. */
+/* ------------------------------------------------------------------ */
+/* CasaArmada: dibuja una casa a partir de valores concretos           */
+/* (la usa el cartón secreto y, por debajo, la hoja de deducción)      */
+/* ------------------------------------------------------------------ */
+
+export interface ValoresCasa {
+  color?: string;
+  pais?: string;
+  comida?: string;
+  bebida?: string;
+  mascota?: string;
+}
+
+interface ArmadaProps {
+  valores: ValoresCasa;
+  /** categorías que se dibujan atenuadas (deducidas pero no confirmadas) */
+  tenues?: Partial<Record<CategoriaImagen, boolean>>;
+  className?: string;
+}
+
+export function CasaArmada({ valores, tenues = {}, className = '' }: ArmadaProps) {
+  const casa = (valores.color && imagenDe('color', valores.color)) || CASA_BLANCA;
+
+  return (
+    <div className={`relative mx-auto w-full select-none ${className}`}>
+      {casa && (
+        <img
+          key={valores.color ?? 'blanco'}
+          src={casa}
+          alt={valores.color ? `Casa ${valores.color}` : 'Casa sin definir'}
+          draggable={false}
+          className={`block w-full animate-pop-in ${tenues.color ? 'opacity-80' : ''}`}
+        />
+      )}
+
+      {ORDEN.map((cat) => {
+        const valor = valores[cat];
+        if (!valor) return null;
+        const url = imagenDe(cat, valor);
+        if (!url) return null;
+
+        const estilo: CSSProperties = CAPAS_COMPLETAS
+          ? { left: 0, top: 0, width: '100%', height: '100%', zIndex: Z_INDEX[cat] }
+          : { ...POSICIONES[cat], zIndex: Z_INDEX[cat] };
+
+        return (
+          <img
+            key={`${cat}:${valor}`} // al cambiar el valor se repite la animación de entrada
+            src={url}
+            alt={valor}
+            title={valor}
+            draggable={false}
+            style={estilo}
+            className={`pointer-events-none absolute h-auto animate-pop-in drop-shadow-md ${
+              tenues[cat] ? 'opacity-70' : ''
+            }`}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* CasaIlustrada: versión para la hoja de deducción (usa las notas)    */
+/* ------------------------------------------------------------------ */
+
+/** Valor a mostrar para una categoría, o null si todavía no hay uno claro. */
 function valorAMostrar(notas: CasaNotas, cat: CategoriaImagen): { valor: string; seguro: boolean } | null {
   const valores = VALORES_CATEGORIA[cat];
   const confirmados = valores.filter((v) => notas[cat][v] === 'confirmado');
@@ -41,45 +108,16 @@ interface Props {
 }
 
 export function CasaIlustrada({ notas, className = '' }: Props) {
-  const color = valorAMostrar(notas, 'color');
-  const casa = (color && imagenDe('color', color.valor)) || CASA_BLANCA;
+  const valores: ValoresCasa = {};
+  const tenues: Partial<Record<CategoriaImagen, boolean>> = {};
 
-  return (
-    <div className={`relative mx-auto w-full select-none ${className}`}>
-      {casa && (
-        <img
-          key={color?.valor ?? 'blanco'}
-          src={casa}
-          alt={color ? `Casa ${color.valor}` : 'Casa sin definir'}
-          draggable={false}
-          className={`block w-full animate-pop-in ${color && !color.seguro ? 'opacity-80' : ''}`}
-        />
-      )}
+  for (const cat of ['color', 'pais', 'comida', 'bebida', 'mascota'] as CategoriaImagen[]) {
+    const r = valorAMostrar(notas, cat);
+    if (r) {
+      valores[cat] = r.valor;
+      tenues[cat] = !r.seguro;
+    }
+  }
 
-      {ORDEN.map((cat) => {
-        const elegido = valorAMostrar(notas, cat);
-        if (!elegido) return null;
-        const url = imagenDe(cat, elegido.valor);
-        if (!url) return null;
-
-        const estilo: CSSProperties = CAPAS_COMPLETAS
-          ? { left: 0, top: 0, width: '100%', height: '100%', zIndex: Z_INDEX[cat] }
-          : { ...POSICIONES[cat], zIndex: Z_INDEX[cat] };
-
-        return (
-          <img
-            key={`${cat}:${elegido.valor}`} // al cambiar el valor se repite la animación de entrada
-            src={url}
-            alt={elegido.valor}
-            title={elegido.valor}
-            draggable={false}
-            style={estilo}
-            className={`pointer-events-none absolute h-auto animate-pop-in drop-shadow-md ${
-              elegido.seguro ? '' : 'opacity-70'
-            }`}
-          />
-        );
-      })}
-    </div>
-  );
+  return <CasaArmada valores={valores} tenues={tenues} className={className} />;
 }
