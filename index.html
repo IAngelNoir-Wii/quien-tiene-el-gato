@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>¿Quién tiene el gato?</title>
+    <!-- Aplica el tema guardado antes de pintar, para evitar el parpadeo oscuro → claro -->
+    <script>
+      try {
+        document.documentElement.dataset.theme =
+          localStorage.getItem('tema') === 'light' ? 'light' : 'dark';
+      } catch (e) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    </script>
   </head>
   <body class="bg-slate-950 text-slate-100 antialiased">
     <div id="root"></div>
