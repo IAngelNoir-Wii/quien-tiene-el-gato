@@ -1,5 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { Cat } from 'lucide-react';
+import { BotonTema } from './components/BotonTema';
 import {
   iniciarSesionCorreo,
   iniciarSesionGoogle,
@@ -29,6 +30,9 @@ export function AuthScreen() {
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
+      <div className="fixed right-4 top-4">
+        <BotonTema />
+      </div>
       <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900 p-7 shadow-2xl">
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/20 text-amber-400">
