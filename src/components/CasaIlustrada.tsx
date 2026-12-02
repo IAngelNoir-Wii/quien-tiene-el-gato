@@ -13,10 +13,10 @@ type CapaCategoria = Exclude<CategoriaImagen, 'color'>;
 const CAPAS_COMPLETAS = false;
 
 const POSICIONES: Record<CapaCategoria, CSSProperties> = {
-  pais: { left: '38%', top: '6%', width: '26%' },       // bandera
-  comida: { left: '21%', top: '38%', width: '26%' },     // comida
-  bebida: { left: '15%', top: '52%', width: '22%' },     // bebida
-  mascota: { left: '60%', top: '66%', width: '28%' },    // mascota
+  pais: { left: '48%', top: '8%', width: '16%' },       // bandera
+  comida: { left: '35%', top: '53%', width: '16%' },     // comida
+  bebida: { left: '23%', top: '43%', width: '16%' },     // bebida
+  mascota: { left: '60%', top: '50%', width: '30%' },    // mascota
 };
 
 const Z_INDEX: Record<CapaCategoria, number> = { pais: 1, comida: 2, bebida: 3, mascota: 4 };
