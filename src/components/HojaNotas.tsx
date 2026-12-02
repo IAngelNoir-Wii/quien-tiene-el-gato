@@ -9,6 +9,7 @@ import {
   crearNotasIniciales,
 } from '../engine/deduction';
 import { IntentoGato } from '../engine/evaluator';
+import { CasaIlustrada } from './CasaIlustrada';
 
 interface Props {
   notas: NotasTablero;
@@ -87,6 +88,10 @@ export function HojaNotas({ notas, onChange, onProponerCasa, subtitulo }: Props)
                 <div className="mb-2 border-b border-slate-800 pb-1 text-center text-xs font-bold text-amber-400">
                   Casa {h + 1}
                 </div>
+
+                {/* Ilustración de la casa: se va llenando según lo que confirmes */}
+                <CasaIlustrada notas={notas[h]} className="mb-2" />
+
                 <div className="space-y-2">
                   {CATEGORIAS.map((cat) => (
                     <div key={cat}>
