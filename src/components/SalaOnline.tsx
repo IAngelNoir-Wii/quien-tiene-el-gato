@@ -4,7 +4,7 @@ import { Carton } from '../data/catalog';
 import { PREGUNTAS } from '../data/questions';
 import { NotasTablero, crearNotasIniciales } from '../engine/deduction';
 import { IntentoGato } from '../engine/evaluator';
-import { Lado } from '../engine/gameLoop';
+import { Lado, puedeAdivinarAhora } from '../engine/gameLoop';
 import { registrarResultado1v1o2v2, registrarResultado1v5 } from '../firebase/rankings';
 import {
   enviarAdivinanzaOnline,
@@ -223,6 +223,9 @@ export function SalaOnline({ codigo, miUid, miNombre }: Props) {
             (g.subEstado === 'DEDUCCION_1' || g.subEstado === 'DEDUCCION_2') &&
             !g.deduccionListos[lado] &&
             sala.status === 'playing';
+
+          // No se puede adivinar durante los turnos de la Fase 1
+          const puedeAdivinar = puedeAdivinarAhora(g) && (esMiTurno || enDeduccion);
           const disponiblesFase3 = g[rival].usadasIds.filter(
             (id) => !g[lado].usadasIds.includes(id) && !g[lado].manoIds.includes(id)
           );
@@ -285,6 +288,9 @@ export function SalaOnline({ codigo, miUid, miNombre }: Props) {
                     <p className="text-xs text-slate-400">
                       Fase {g.fase} · {g[lado].manoIds.length} preguntas en mano
                     </p>
+                    {g.fase === 1 && g.subEstado === 'TURNOS' && (
+                      <p className="text-[11px] text-amber-300/80">Podrán adivinar al terminar la Fase 1.</p>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -296,7 +302,7 @@ export function SalaOnline({ codigo, miUid, miNombre }: Props) {
                         Pasar turno
                       </button>
                     )}
-                    <BotonAdivinar disabled={!(esMiTurno || enDeduccion)} onClick={abrirAdivinar} />
+                    <BotonAdivinar disabled={!puedeAdivinar} onClick={abrirAdivinar} />
                   </div>
                 </div>
 
@@ -356,10 +362,14 @@ export function SalaOnline({ codigo, miUid, miNombre }: Props) {
                   <HojaNotas
                     notas={notas}
                     onChange={actualizarNotas}
-                    onProponerCasa={(casa) => {
-                      setIntentoInicial(casa);
-                      setModalAbierto(true);
-                    }}
+                    onProponerCasa={
+                      puedeAdivinar
+                        ? (casa) => {
+                            setIntentoInicial(casa);
+                            setModalAbierto(true);
+                          }
+                        : undefined
+                    }
                     subtitulo={sala.modo === '2v2' ? 'Notas compartidas en tiempo real con tu compañero' : undefined}
                   />
                 ) : (
