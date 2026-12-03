@@ -138,6 +138,12 @@ export function decidirTurnoIA(ctx: ContextoIA): AccionIA {
       };
     }
 
+    // Si ninguna pregunta aporta pero aún quedan en mano, la hace igual para terminar la fase
+    // (si no, la IA pasaría turno una y otra vez y la partida se queda trabada)
+    if (manoIA.length > 0) {
+      return { tipo: 'PREGUNTAR', preguntaId: elegirAleatorio(manoIA).id };
+    }
+
     return adivinar(intentoProbable(grid));
   }
 
