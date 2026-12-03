@@ -104,6 +104,11 @@ export function PartidaIA({ uid, onSalir }: Props) {
         if (prev.B.manoIds.includes(accion.preguntaId)) {
           return hacerPregunta(prev, 'B', accion.preguntaId);
         }
+        // Red de seguridad: si aún tiene preguntas en mano, hace la primera en vez de pasar turno
+        // (pasar con preguntas pendientes deja el turno en la IA y la partida se traba)
+        if (prev.B.manoIds.length > 0) {
+          return hacerPregunta(prev, 'B', prev.B.manoIds[0]);
+        }
         return pasarTurnoODeduccion(prev, 'B');
       });
     }, 650);
@@ -297,7 +302,13 @@ export function PartidaIA({ uid, onSalir }: Props) {
           habilitado={esMiTurno}
           seleccionadaId={darId}
           onElegir={elegirPregunta}
-          vacio="Sin preguntas disponibles en esta fase: pasa turno o intenta adivinar."
+          vacio={
+            esMiTurno
+              ? 'Sin preguntas disponibles en esta fase: pasa turno o intenta adivinar.'
+              : enDeduccion
+                ? 'Ya terminaste tus preguntas: puedes adivinar o continuar a la siguiente fase.'
+                : 'Ya hiciste todas tus preguntas. Esperando a que la IA termine las suyas…'
+          }
         />
       </div>
 
